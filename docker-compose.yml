@@ -1,0 +1,98 @@
+version: '3.9'
+
+services:
+  service-registry:
+    build:
+      context: ./try-service-registry/build/libs
+      dockerfile: Dockerfile
+    container_name: service-registry
+    ports:
+      - "8000:8000"
+    networks:
+      - micro-net
+
+  api-gateway:
+    build:
+      context: ./try-api-gateway/build/libs
+      dockerfile: Dockerfile
+    container_name: api-gateway
+    ports:
+      - "8100:8100"
+    depends_on:
+      - service-registry
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://service-registry:8000/eureka
+    networks:
+      - micro-net
+
+  user-db:
+    image: postgres:16
+    container_name: user-db
+    environment:
+      POSTGRES_DB: userdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - user_data:/var/lib/postgresql/data
+    networks:
+      - micro-net
+
+  post-db:
+    image: postgres:16
+    container_name: post-db
+    environment:
+      POSTGRES_DB: postdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5434:5432"
+    volumes:
+      - post_data:/var/lib/postgresql/data
+    networks:
+      - micro-net
+
+  user-service:
+    build:
+      context: ./try-user-service/build/libs
+      dockerfile: Dockerfile
+    container_name: user-service
+    ports:
+      - "8102:8102"
+    depends_on:
+      - service-registry
+      - user-db
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://user-db:5432/userdb
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://service-registry:8000/eureka
+    networks:
+      - micro-net
+
+  post-service:
+    build:
+      context: ./try-post-service/build/libs
+      dockerfile: Dockerfile
+    container_name: post-service
+    ports:
+      - "8104:8104"
+    depends_on:
+      - service-registry
+      - post-db
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://post-db:5432/postdb
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://service-registry:8000/eureka
+    networks:
+      - micro-net
+
+volumes:
+  user_data:
+  post_data:
+
+networks:
+  micro-net:
+    driver: bridge
